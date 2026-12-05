@@ -78,30 +78,38 @@ services:
       OFFSET_STORAGE_REPLICATION_FACTOR: 1
       STATUS_STORAGE_REPLICATION_FACTOR: 1
 
+  # Les images minio/minio et minio/mc ont été retirées de Docker Hub en 2026.
+  # On utilise l'image MinIO gratuite de Chainguard (même binaire).
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest
     profiles: ["core"]
     <<: *common-env
-    command: server /data --console-address ":9001"
+    user: "0:0"   # l'image tourne en utilisateur 65532 ; root évite les erreurs de droits sur le volume
+    command: ["server", "/data", "--console-address", ":9001"]
     ports:
       - "9000:9000"   # API S3
       - "9001:9001"   # console web
     volumes:
       - minio-data:/data
 
+  # Crée les buckets du lakehouse et de MLflow, puis s'arrête.
   minio-init:
-    image: minio/mc:latest
+    image: amazon/aws-cli:latest
     profiles: ["core"]
-    <<: *common-env
     depends_on:
       - minio
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 $${MINIO_ROOT_USER} $${MINIO_ROOT_PASSWORD}; do sleep 2; done;
-      mc mb --ignore-existing local/$${LAKE_BUCKET};
-      mc mb --ignore-existing local/mlflow;
-      echo 'Buckets prêts';
-      "
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_DEFAULT_REGION: us-east-1
+      LAKE_BUCKET: ${LAKE_BUCKET:-lakehouse}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        until aws --endpoint-url http://minio:9000 s3 ls >/dev/null 2>&1; do echo "attente de MinIO..."; sleep 2; done
+        aws --endpoint-url http://minio:9000 s3 mb s3://$${LAKE_BUCKET} || true
+        aws --endpoint-url http://minio:9000 s3 mb s3://mlflow || true
+        echo "Buckets prets"
 
   spark-master:
     image: apache/spark:3.5.3
