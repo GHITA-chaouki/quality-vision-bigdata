@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Données (jamais dans Git)
+data/*
+!data/.gitkeep
+*.ckpt
+*.pt
+mlruns/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Node
+node_modules/
+dist/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
